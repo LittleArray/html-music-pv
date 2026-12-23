@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTML Music Visualizer PV</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,500&family=Shippori+Mincho:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="cinema-mode">
+  <!-- 全屏剧场版动画 2.5D 插画与光影画布 -->
+  <canvas id="pv-canvas"></canvas>
+
+  <!-- 电影质感叠层：噪点、暗角、宽银幕黑边 -->
+  <div class="film-grain" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="letterbox letterbox-top" aria-hidden="true"></div>
+  <div class="letterbox letterbox-bottom" aria-hidden="true"></div>
+
+  <!-- 音频元素 -->
+  <audio id="pv-audio" crossorigin="anonymous" preload="auto"></audio>
+
+  <!-- 顶部 HUD -->
+  <header id="hud-top" class="hud">
+    <div class="hud-top-left">
+      <span class="pulse-dot"></span>
+      <span id="scene-badge">00 // STANDBY</span>
+      <div class="mini-meters" aria-hidden="true">
+        <span class="meter-bar"><i id="meter-low"></i></span>
+        <span class="meter-bar"><i id="meter-mid"></i></span>
+        <span class="meter-bar"><i id="meter-high"></i></span>
+      </div>
+    </div>
+    <div class="hud-top-right">
+      <div class="track-title" id="track-title">MUSIC PV <span class="track-sub">VISUALIZER</span></div>
+      <div class="track-artist" id="track-artist">Drop local audio &amp; .lrc lyrics to play</div>
+    </div>
+  </header>
+
+  <!-- PV 全屏高燃动态艺术字舞台 -->
+  <main id="lyric-stage" aria-live="polite">
+    <div id="lyric-ghost" class="lyric-ghost" aria-hidden="true"></div>
+    <div id="lyric-echo" class="lyric-echo" aria-hidden="true"></div>
+    <div class="lyric-ornament-line line-top" aria-hidden="true"></div>
+    <div id="lyric-main" class="lyric-main"></div>
+    <div class="lyric-ornament-line line-bottom" aria-hidden="true"></div>
+    <div id="lyric-sub" class="lyric-sub"></div>
+  </main>
+
+  <!-- 开场启动幕 -->
+  <section id="start-overlay" class="overlay">
+    <div class="start-ring-wrap" aria-hidden="true">
+      <div class="start-ring ring-outer"></div>
+      <div class="start-ring ring-inner"></div>
+    </div>
+    <div class="start-content">
+      <div class="start-eyebrow">INTERACTIVE MUSIC VISUALIZER PV</div>
+      <h1 class="start-title" id="start-title">MUSIC PV</h1>
+      <div class="start-roman">KINETIC VISUALIZER ENGINE</div>
+      <div class="start-credits">
+        <span>Drag &amp; drop local audio (.mp3/.wav/.flac) and .lrc lyrics</span>
+      </div>
+      <button id="btn-start" class="btn-start" type="button">
+        <span class="btn-start-icon">▶</span>
+        <span>PLAY PV</span>
+      </button>
+      <div class="start-shortcuts">
+        <span><kbd>Space</kbd> 播放/暂停</span>
+        <span><kbd>←</kbd><kbd>→</kbd> 跳转</span>
+        <span><kbd>C</kbd> 电影画幅</span>
+        <span><kbd>F</kbd> 全屏</span>
+      </div>
+      <div id="file-protocol-hint" class="protocol-hint hidden">
+        检测到 <code>file://</code> 协议打开：为获得最精准的 Web Audio 实时频谱，推荐运行 <code>node serve.mjs</code> 访问，或直接将 MP3 拖入页面。
+      </div>
+    </div>
+  </section>
+
+  <!-- 尾帧浮层 -->
+  <section id="ending-overlay" class="overlay hidden">
+    <div class="ending-content">
+      <div class="ending-fin">FIN</div>
+      <h2 class="ending-title">PLAYBACK COMPLETE</h2>
+      <p class="ending-quote">Drop another audio &amp; .lrc file or replay</p>
+      <div class="ending-credits">
+        HTML Music Visualizer PV Engine
+      </div>
+      <button id="btn-replay" class="btn-start btn-replay" type="button">
+        <span class="btn-start-icon">↻</span>
+        <span>REPLAY PV</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 拖放音频/歌词提示层 -->
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-box">
+      <div class="drop-icon">♪</div>
+      <div class="drop-title">松开鼠标加载本地音频或 LRC 歌词</div>
+      <div class="drop-desc">支持 .mp3 / .wav / .ogg / .flac 及 .lrc 同步歌词</div>
+    </div>
+  </div>
+
+  <!-- 底部固定电影中文字幕条 -->
+  <div id="cn-subtitle-bar" lang="zh-CN" aria-live="polite">
+    <span id="cn-subtitle-text"></span>
+  </div>
+
+  <!-- 底部自动隐藏控制栏 -->
+  <footer id="hud-bottom" class="hud">
+    <div class="progress-wrap" id="progress-container">
+      <div class="progress-track" id="progress-bar">
+        <div class="progress-fill" id="progress-fill"></div>
+        <div class="chapter-markers" id="chapter-markers"></div>
+      </div>
+    </div>
+
+    <div class="controls-row">
+      <div class="controls-left">
+        <button id="btn-play" class="ctrl-btn ctrl-play" type="button" title="播放 / 暂停 (Space)">▶</button>
+        <div class="time-display">
+          <span id="time-current">00:00</span>
+          <span class="time-sep">/</span>
+          <span id="time-duration">02:40</span>
+        </div>
+      </div>
+
+      <div class="controls-right">
+        <button id="btn-mode" class="ctrl-btn ctrl-pill" type="button" title="切换预览分镜">SCENE: AUTO PV</button>
+        <button id="btn-cinema" class="ctrl-btn ctrl-pill active" type="button" title="切换电影宽银幕黑边 (C)">CINEMA</button>
+        <div class="volume-wrap">
+          <button id="btn-mute" class="ctrl-btn" type="button" title="静音 (M)">🔊</button>
+          <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="音量" />
+        </div>
+        <button id="btn-upload" class="ctrl-btn" type="button" title="加载本地音频或歌词">📂</button>
+        <input id="audio-file-input" type="file" accept="audio/*,.lrc" multiple hidden />
+        <button id="btn-fullscreen" class="ctrl-btn" type="button" title="全屏 (F)">⛶</button>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
